@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Сканер аномалий — Исследование Пузыря</title>
+<style>
+  /* Общие стили — мрачная, зернистая стилистика в духе S.T.A.L.K.E.R. */
+  :root{
+    --bg1: #0b0b0b;
+    --bg2: #131313;
+    --accent: #c55a2a;
+    --accent-2: #9dbb4a;
+    --panel: #101214;
+    --glass: rgba(255,255,255,0.03);
+    --text: #dcdcdc;
+    --muted: #9b9b9b;
+  }
+  html,body{height:100%;margin:0;font-family: "Arial", sans-serif;background: radial-gradient(circle at 10% 10%, rgba(15,15,15,1), rgba(5,5,5,1) 40%), linear-gradient(180deg,var(--bg2),var(--bg1)); color:var(--text); -webkit-font-smoothing:antialiased;}
+  /* зернистость */
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><filter id="f"><feTurbulence baseFrequency="0.9" numOctaves="1" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23f)" opacity="0.03" fill="white"/></svg>');
+    mix-blend-mode:overlay; opacity:0.6;
+  }
+
+  .wrap{
+    max-width:1000px;
+    margin:32px auto;
+    padding:24px;
+    display:flex;
+    gap:20px;
+    align-items:flex-start;
+  }
+
+  /* Панель сканера */
+  .scanner{
+    flex:1.2;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border:1px solid rgba(255,255,255,0.04);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.7);
+    border-radius:12px;
+    padding:18px;
+    position:relative;
+    min-width:320px;
+  }
+  .scanner .title{
+    display:flex; align-items:center; gap:12px;
+    font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--accent);
+  }
+  .led{
+    width:12px; height:12px; border-radius:50%; background: #4f4f4f; box-shadow: 0 0 8px rgba(0,0,0,0.5) inset;
+  }
+  .led.on{ background: #7dff7d; box-shadow: 0 0 8px #7dff7d; }
+
+  .screen{
+    margin-top:18px;
+    background: linear-gradient(180deg, rgba(10,10,10,0.8), rgba(20,20,20,0.6));
+    border:1px solid rgba(255,255,255,0.03);
+    padding:14px;
+    border-radius:8px;
+    min-height:300px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+
+  .big-timer{
+    font-family: "Courier New", monospace;
+    font-size:54px;
+    letter-spacing:2px;
+    color:var(--accent);
+    background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    padding:10px 16px;
+    border-radius:6px;
+    width:max-content;
+  }
+
+  /* индикатор сканирования */
+  .scan-row{
+    display:flex; gap:14px; align-items:center;
+  }
+  .status{
+    flex:1;
+  }
+  .status .label{ color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:1px; }
+  .status .progress-wrap{
+    margin-top:8px;
+  }
+  .progress{
+    height:14px; background:var(--glass); border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.02);
+  }
+  .progress > .bar{
+    height:100%; width:0%; background: linear-gradient(90deg, rgba(197,90,42,0.9), rgba(157,187,74,0.9)); box-shadow: 0 2px 8px rgba(0,0,0,0.6) inset;
+    transition: width 0.4s linear;
+  }
+  .scan-log{
+    font-family: "Courier New", monospace;
+    font-size:13px;
+    background: rgba(0,0,0,0.2);
+    border-radius:6px;
+    padding:12px;
+    height:160px;
+    overflow:auto;
+    color:#bfcfc0;
+    border:1px solid rgba(255,255,255,0.02);
+  }
+
+  /* карточка "Пузырь" */
+  .bubble{
+    width:320px;
+    background: linear-gradient(180deg, rgba(18,18,18,0.9), rgba(12,12,12,0.95));
+    border-radius:10px; padding:16px; border:1px solid rgba(255,255,255,0.03);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.6);
+  }
+  .bubble h3{ margin:0 0 8px 0; color:var(--accent-2); text-transform:uppercase; letter-spacing:1px; }
+  .bubble .sub{ color:var(--muted); font-size:13px; margin-bottom:12px; }
+
+  .bubble .mini-progress{
+    height:12px; background:var(--glass); border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,0.02);
+  }
+  .bubble .mini-progress > .bar{ height:100%; width:0%; transition: width 0.4s linear; }
+
+  .input-secret{ margin-top:12px; display:flex; gap:8px; }
+  .input-secret input{
+    flex:1; padding:10px; border-radius:6px; border:1px solid rgba(255,255,255,0.06);
+    background:rgba(0,0,0,0.35); color:var(--text); outline:none; font-size:14px;
+  }
+  .btn{
+    padding:10px 12px; border-radius:6px; border:none; cursor:pointer; text-transform:uppercase; font-weight:700; letter-spacing:1px;
+    background:linear-gradient(180deg,var(--accent), #a8431a); color:#0b0b0b;
+  }
+  .btn.ghost{ background:transparent; color:var(--muted); border:1px solid rgba(255,255,255,0.03); }
+  .msg{ margin-top:10px; font-size:14px; color:var(--muted); min-height:20px; }
+
+  /* маленькие декоративные элементы */
+  .meta-row{ display:flex; gap:8px; align-items:center; margin-top:6px; color:var(--muted); font-size:13px; }
+  .pulse{
+    width:10px;height:10px;border-radius:50%;background:transparent;border:2px solid rgba(197,90,42,0.7);
+    box-shadow:0 0 6px rgba(197,90,42,0.25);
+    animation:pulse 1.8s infinite;
+  }
+  @keyframes pulse{ 0%{transform:scale(0.8); opacity:0.6;} 50%{transform:scale(1.1); opacity:1;} 100%{transform:scale(0.8); opacity:0.6;} }
+
+  /* сканирующий текст (точки, движется) */
+  .scanner-line{ font-family: "Courier New", monospace; font-size:14px; color:#b7cbb2; white-space:nowrap; overflow:hidden; }
+  .typing{ display:inline-block; animation: dots 1s steps(4, end) infinite; }
+  @keyframes dots{ 0%,20%{content:""; } 40%{content:"."} 60%{content:".."} 80%{content:"..."} 100%{content:"..."} }
+
+  /* Responsive */
+  @media (max-width:880px){
+    .wrap{ flex-direction:column; padding:14px; }
+    .bubble{ width:100%; }
+    .scanner{ min-width:unset; }
+    .big-timer{ font-size:42px; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="scanner" role="region" aria-label="Панель сканера аномалий">
+      <div class="title">
+        <div class="led on" id="led"></div>
+        <div>Прибор-сканер «Аномалис»</div>
+      </div>
+
+      <div class="screen">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-size:13px; color:var(--muted); text-transform:uppercase;">Цель</div>
+            <div style="font-weight:700; font-size:18px;">Исследование: «Пузырь»</div>
+            <div class="meta-row"><div class="pulse"></div><div>режим глубокой разведки</div></div>
+          </div>
+          <div>
+            <div class="big-timer" id="timer">02:00</div>
+          </div>
+        </div>
+
+        <div class="scan-row" style="margin-top:8px;">
+          <div class="status">
+            <div class="label">Статус сканирования</div>
+            <div class="progress-wrap">
+              <div class="progress" aria-hidden="true">
+                <div class="bar" id="mainBar"></div>
+              </div>
+            </div>
+            <div class="scan-log" id="log" aria-live="polite">
+              <div class="scanner-line">Инициализация датчиков... <span class="typing" id="dots"></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <button class="btn" id="startBtn">Запустить сканирование</button>
+          <button class="btn ghost" id="resetBtn">Сброс</button>
+        </div>
+        <div class="msg" id="mainMsg">Готов к запуску.</div>
+      </div>
+    </div>
+
+    <aside class="bubble" aria-label="Исследование Пузыря">
+      <h3>Исследование Пузыря</h3>
+      <div class="sub">Небольшая зона с повышенной аномальной активностью.</div>
+
+      <div class="mini-progress" aria-hidden="true" style="margin-bottom:10px;">
+        <div class="bar" id="miniBar"></div>
+      </div>
+
+      <div style="font-family:monospace; font-size:13px; color:var(--muted);">
+        <div id="bubbleText">Сканирование начатo... ожидается завершение.</div>
+      </div>
+
+      <div class="input-secret" id="secretBlock" style="display:none;">
+        <input id="secretInput" placeholder="Введите секретное слово" autocomplete="off" />
+        <button class="btn" id="submitSecret">Ввести</button>
+      </div>
+
+      <div id="resultMsg" class="msg"></div>
+      <div style="margin-top:10px; font-size:12px; color:var(--muted);">Секретное слово даёт доступ к архиву: <strong>Пушка</strong></div>
+    </aside>
+  </div>
+
+<script>
+/*
+  Логика:
+  - Таймер 2 минуты (120 сек)
+  - При нажатии "Запустить сканирование" запускается таймер и прогресс-бары (main и mini)
+  - В логе появляются строки, имитирующие скан
+  - По завершении таймера показывается поле ввода секретного слова (Пушка)
+  - Ввод слова (регистр неважен) — сообщение об успехе/ошибке
+*/
+
+(function(){
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const timerEl = document.getElementById('timer');
+  const mainBar = document.getElementById('mainBar');
+  const miniBar = document.getElementById('miniBar');
+  const log = document.getElementById('log');
+  const mainMsg = document.getElementById('mainMsg');
+  const bubbleText = document.getElementById('bubbleText');
+  const secretBlock = document.getElementById('secretBlock');
+  const secretInput = document.getElementById('secretInput');
+  const submitSecret = document.getElementById('submitSecret');
+  const resultMsg = document.getElementById('resultMsg');
+  const led = document.getElementById('led');
+
+  let totalSeconds = 120; // 2 минуты
+  let remaining = totalSeconds;
+  let timerInterval = null;
+  let logInterval = null;
+
+  const logLines = [
+    "Калибровка излучателя...",
+    "Подстройка резонанса магнитного поля...",
+    "Сканирование спектра аномалии...",
+    "Выявление аномальных осцилляций...",
+    "Сбор проб сигнатур...",
+    "Анализ структурной плотности...",
+    "Сравнение с базой: шаблон 7-A совпадение 23%",
+    "Проверка помех от внешних источников...",
+    "Формирование отчёта сканирования..."
+  ];
+
+  function formatTime(sec){
+    const m = Math.floor(sec/60).toString().padStart(2,'0');
+    const s = (sec%60).toString().padStart(2,'0');
+    return `${m}:${s}`;
+  }
+
+  function appendLog(text){
+    const div = document.createElement('div');
+    div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function startScan(){
+    if (timerInterval) return; // уже запущено
+    remaining = totalSeconds;
+    mainMsg.textContent = "Сканирование запущено.";
+    secretBlock.style.display = 'none';
+    resultMsg.textContent = "";
+    secretInput.value = "";
+    led.classList.add('on');
+
+    // Быстрая анимация по шагам: обновляем main progress согласно прошедшему времени
+    timerEl.textContent = formatTime(remaining);
+    mainBar.style.width = '0%';
+    miniBar.style.width = '0%';
+    bubbleText.textContent = "Идёт первичный анализ...";
+
+    // добавляем первые записи
+    appendLog("Запуск привода. Система в норме.");
+    appendLog("Запрос на идентификацию цели: Пузырь.");
+
+    // Интервалы
+    const start = Date.now();
+    timerInterval = setInterval(()=>{
+      const elapsed = Math.floor((Date.now() - start)/1000);
+      remaining = Math.max(totalSeconds - elapsed, 0);
+      timerEl.textContent = formatTime(remaining);
+
+      // прогресс от 0 до 100%
+      const progress = Math.min(100, Math.round( (elapsed / totalSeconds) * 100 ));
+      mainBar.style.width = progress + '%';
+      miniBar.style.width = progress + '%';
+
+      // обновление текста в боковой карточке
+      bubbleText.textContent = `Сканирование: ${progress}% — ${remaining>0? 'в процессе':'завершено'}`;
+
+      if (remaining <= 0){
+        stopScan(true);
+      }
+    }, 500);
+
+    // логирование событий во время сканирования
+    let idx = 0;
+    logInterval = setInterval(()=>{
+      appendLog(logLines[idx % logLines.length]);
+      idx++;
+      // постепенно ускоряем частоту логов
+      if (idx>6 && idx<12) {
+        // nothing
+      }
+    }, 2800); // каждые ~2.8 секунды
+  }
+
+  function stopScan(completed=false){
+    if (timerInterval){
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    if (logInterval){
+      clearInterval(logInterval);
+      logInterval = null;
+    }
+    led.classList.remove('on');
+    if (completed){
+      mainBar.style.width = '100%';
+      miniBar.style.width = '100%';
+      timerEl.textContent = "00:00";
+      appendLog("Сканирование завершено. Требуется ввод секретного слова для доступа к архиву.");
+      mainMsg.textContent = "Сканирование завершено.";
+      bubbleText.textContent = "Сканирование завершено. Введите секретное слово.";
+      secretBlock.style.display = 'flex';
+      secretInput.focus();
+    } else {
+      appendLog("Сканирование остановлено.");
+      mainMsg.textContent = "Остановлено.";
+      bubbleText.textContent = "Остановлено пользователем.";
+      secretBlock.style.display = 'none';
+    }
+  }
+
+  function resetAll(){
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    if (logInterval) { clearInterval(logInterval); logInterval = null; }
+    remaining = totalSeconds;
+    timerEl.textContent = formatTime(remaining);
+    mainBar.style.width = '0%';
+    miniBar.style.width = '0%';
+    log.innerHTML = '';
+    mainMsg.textContent = "Готов к запуску.";
+    bubbleText.textContent = "Сканирование готово к запуску.";
+    secretBlock.style.display = 'none';
+    resultMsg.textContent = "";
+    led.classList.remove('on');
+  }
+
+  // события кнопок
+  startBtn.addEventListener('click', startScan);
+  resetBtn.addEventListener('click', resetAll);
+
+  // ввод секретного слова
+  function checkSecret(){
+    const v = (secretInput.value || "").trim().toLowerCase();
+    if (!v){
+      resultMsg.style.color = 'var(--muted)';
+      resultMsg.textContent = "Введите секретное слово.";
+      return;
+    }
+    if (v === 'пушка' || v === 'pushka'){ // принимаем русскую 'пушка' и латинизацию 'pushka' на всякий случай
+      resultMsg.style.color = '#9dfa9b';
+      resultMsg.textContent = "Доступ предоставлен. Архив расшифрован.";
+      appendLog("Секретное слово введено — доступ разрешён.");
+      secretBlock.style.display = 'none';
+    } else {
+      resultMsg.style.color = '#ff9b9b';
+      resultMsg.textContent = "Неверное слово. Доступ запрещён.";
+      appendLog("Попытка ввода секретного слова — отказ.");
+      // небольшая вибрация/эффект отказа: очистим поле
+      secretInput.value = "";
+      secretInput.focus();
+    }
+  }
+
+  submitSecret.addEventListener('click', checkSecret);
+  secretInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') checkSecret();
+  });
+
+  // инициализация страницы
+  resetAll();
+
+  // Добавим несколько "жучков" в лог при загрузке чтобы было ощущение живого прибора:
+  setTimeout(()=> appendLog("Система: загрузка модулей... OK"), 700);
+  setTimeout(()=> appendLog("Система: датчики температуры и давления подключены"), 1400);
+  setTimeout(()=> appendLog("Система: готовность 100% — ожидаю команды."), 2100);
+
+})();
+</script>
+</body>
+</html>
